@@ -319,35 +319,51 @@ void run_manufacturer_library(void)
 
 ## 7. 修复优先级
 
-### P0-1 第 5 阶段超时兜底（治本）
+### P0-1 泄气测量超时兜底（已实现，2026-11-30）
 
-条件建议：**压力 ≤10 mmHg 且持续 5 秒仍无结果** → 判失败、进结果页、停止调库：
+离开第 5 阶段只依赖库的 `Measuring_Result_Flag`，必须加应用层兜底。
+经评估最终**只用时间条件**（不用低压门限，避免"库刚要出结果被提前切走"的误判）：
 
 ```c
-else if (NextState_u8 == 0x05)
-{
-    static uint16_t result_wait_cnt = 0;
+/* 泄气测量等待算法库结果的超时时长（ms）：
+ * 从阶段 0x03 停泵放气（泄气测量开始）计时；到时仍拿不到结果就按失败处理，
+ * 切到结果页并显示错误，避免状态机永久卡在测量阶段。
+ * 调整超时只改这个宏即可。 */
+#define BOARD_CONFIG_BP_RESULT_TIMEOUT_MS      (120000UL)
+```
 
-    if (Measuring_Result_Flag != 0)
+- `MenuProgram()` 静态变量区新增 `static uint32_t result_wait_tick = 0;`
+- 阶段 0x03 起点记录：`result_wait_tick = get_systick();`
+- 阶段 0x05 入口先检查：
+
+```c
+else if (NextState_u8 == 0x05){
+    /* 超时兜底（时长见 BOARD_CONFIG_BP_RESULT_TIMEOUT_MS）：拿不到库结果就直接切结果页 */
+    if ((Measuring_Result_Flag == 0)
+        && ((uint32_t)(get_systick() - result_wait_tick) >= BOARD_CONFIG_BP_RESULT_TIMEOUT_MS))
     {
-        result_wait_cnt = 0;
-        /* 原有成功路径 */
-    }
-    else if ((CurrentPressure_HEX_u16 <= 10) && (++result_wait_cnt >= 50))
-    {
-        result_wait_cnt = 0;
-        both_valves_open();
-        both_pumps_stop();
+        log_e("bp timeout");
+        dispaly_error(1);
         ProgramState_u8 = DispResult_State;
         NextState_u8 = 0x01;
-        Inflation_Flag = 0;
-        Deflate_Flag = 0;
-        Measuring_Result_Flag = 0;
-        dispaly_error(1);
-        /* 可选：voice_output_entrance(ce_t); */
+        break;
     }
+    /* 原有逻辑 */
 }
 ```
+
+说明：
+
+- 计时起点是**阶段 0x03 停泵开始放气**（泄气测量开始）的时刻，
+  超时预算包含后续 0x04 放气到位和 0x05 采脉波两段；
+- **为什么不用低压门限**：库在 10ms 任务里运行、`MenuProgram()` 在 100ms 任务里检查，
+  压力刚降到门限以下时库可能还要几百毫秒才置结果标志，短窗口容易误判成失败，
+  出现"结果算出来了却显示错误"；只用时间条件把窗口拉到足够宽；
+- 不再重复开阀/停泵/清标志：进结果页后 `DispResult_State` 自己会 `both_valves_open()`，
+  泵在阶段 3 已停，结果页 60 秒后自动回 Free，按键也能正常退出；
+- 只打一条 `bp timeout`，不增加新的日志洪泛；
+- 注意：进结果页后 `run_manufacturer_library()` 仍会被调用（它只排除 Free/训练），
+  要彻底停止调库需配合 P0-2 的状态白名单；开启 `LIB_DBG_FILTER=1` 后已无打印洪泛。
 
 ### P0-2 限制算法库调用范围
 
@@ -428,7 +444,9 @@ if ((ProgramState_u8 == Measuring_State)
 - 库为什么在该数据下不置 `Measuring_Result_Flag`（SBP 42 / DBP 32 等无效值）尚未查明；
   应用层超时是兜底，不是根因修复。
 - 加压失败时袖带已放空（实际 1.7），说明泵/阀动作正常，卡的是软件流程。
-- 待落地：P0-1 超时兜底、P0-2 状态白名单、P0-3 过滤开关、正常测量回归。
+- 待落地：P0-2 状态白名单、P0-3 过滤开关（保持 `1`）、正常测量回归；
+  P0-1 兜底已实现（2026-11-30）：仅用超时 `BOARD_CONFIG_BP_RESULT_TIMEOUT_MS`，
+  从阶段 0x03 泄气测量开始计时；刻意不加低压门限，避免误判。
 
 ---
 
