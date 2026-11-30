@@ -52,12 +52,13 @@ ISP 硬件选项、4 线自动下载原理、浮点的 ROM 代价）以及**沁�
 | `port-rollcode-device-id-to-new-project.md` | 把"滚码设备 ID"移植进新 CH571 工程的实战（MounRiver 2.5.0 + letter-shell） |
 | `easyflash-porting-evaluation.md` | **EasyFlash 移植评估清单**：分区/断言、容量公式（47B/条、4KB≈45、8KB≈93）、端口层四要点、与 BLE/蜂鸣/TM1652 的实时性冲突、验收用例与踩坑 |
 
-## 4. `MultiParam/` — 多参血压计项目（2 篇）
+## 4. `MultiParam/` — 多参血压计项目（3 篇）
 
 | 文件 | 一句话 |
 |---|---|
 | `glu-range-lookup-off-by-one-lo.md` | ★ 分段线性查表循环少算一轮 ⇒ 插值全 0 ⇒ 除零 ⇒ 高浓度全部误报 LO（严重） |
 | `wifi-duocan-bh67f2265-uart-fifo-voice-emi-case.md` | ★ 语音关总中断 3.2ms × UART 中断只取一字节 ⇒ 尾字节跨帧残留 ⇒ 血压串口永久错帧（产线 7/400；九项验证矩阵 + 四方案取舍 + 压测三步） |
+| `bp-sd82f466-measure-stuck-lib-log-flood-case.md` | ★ 测量卡死（显示停 21、按键无响应、上位机卡死）：算法库每 10ms 重复分析同一份数据并打印约 13 行（约 1300 行/秒、25% CPU），第 5 阶段无超时 + TMOS 协作式任务被饿死；`LIB_DBG_FILTER=1` 实测可解除；含**完整因果链、逐步复现（REPRO_NO_RESULT_FLAG）、成功判据与 P0 修复清单** |
 
 ## 5. `ac695n_soundbox/` — 杰理 AC695N 项目自写代码（1 篇）
 
