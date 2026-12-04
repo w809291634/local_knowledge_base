@@ -11,6 +11,7 @@
 3. 052 追溯矩阵中的文件编号必须为项目编号格式（如 052-03GSR2609010-001），不得留模板编号；
 4. 「参考资料」清单不得列《风险管理文档》（注册人 2026-11-23：风险管理资料另行提交，不进软件文档参考资料；
    清单只列本项目软件文档族与产品说明书／技术要求）。
+5. RD-029 需求阶段不填写具体软件发布版号，含正文、表格和文本框。
 """
 from __future__ import annotations
 
@@ -26,6 +27,73 @@ MAP = (("验证报告", "069"), ("确认报告", "032"))
 REF_ITEM = re.compile(r"^(?:\d+[)）.、]|[（(]\d+[)）])\s*(?:《[^》]+》[；;。、,，]?\s*)+$")
 RISK_DOC = re.compile(r"《?风险(?:管理|管控)文档》?")
 REF_HEAD = re.compile(r"^(?:\d+(?:\.\d+)*\s*)?参考资料$")
+
+
+VERSION_DIGITS = r"\d+(?:\s*[.．]\s*\d+)*"
+VERSION_TOKEN = rf"(?:[EM]\s*)?[Vv]\s*{VERSION_DIGITS}"
+SOFTWARE_VERSION_LABEL = (
+    r"(?:(?:(?:嵌入式|设备端|移动端)?软件|固件)\s*)?"
+    r"(?:发布版(?:本号?|号)|完整版本号?|软件版(?:本号?|号))"
+)
+SOFTWARE_VERSION_FIELD = re.compile(rf"{SOFTWARE_VERSION_LABEL}[\s：:=]*$")
+EXPLICIT_SOFTWARE_VERSION = re.compile(
+    rf"(?:{SOFTWARE_VERSION_LABEL}|(?:软件系统|软件|固件)\s*(?=[EMVv]))"
+    rf"\s*(?:为|是)?[\s：:=（(]*"
+    rf"(?:{VERSION_TOKEN}|{VERSION_DIGITS})(?![0-9.．])"
+)
+EXTERNAL_VERSION_LABEL = r"(?:(?:使用|产品)?说明书|模板|文档|文件|协议|标准)\s*(?:的\s*)?(?:发布)?版(?:本号?|次|号)"
+EXTERNAL_VERSION_FIELD = re.compile(rf"{EXTERNAL_VERSION_LABEL}[\s：:=]*$")
+EXTERNAL_VERSION_TEXT = re.compile(
+    rf"{EXTERNAL_VERSION_LABEL}\s*(?:为|是)?[\s：:=（(]*(?:{VERSION_TOKEN}|{VERSION_DIGITS})"
+)
+VERSION_ONLY = re.compile(rf"[（(]?\s*{VERSION_TOKEN}\s*[）)]?[。；;]?")
+FIELD_VALUE = re.compile(rf"[（(]?\s*(?:{VERSION_TOKEN}|{VERSION_DIGITS})\s*[）)]?[。；;]?")
+
+
+def paragraph_text(element):
+    return "".join(element.xpath("./w:r/w:t/text() | ./w:hyperlink/w:r/w:t/text()")).strip()
+
+
+def is_external_version_field_value(para):
+    previous = para.getprevious()
+    if previous is not None and previous.tag.endswith("}p"):
+        if EXTERNAL_VERSION_FIELD.fullmatch(paragraph_text(previous)):
+            return True
+    cell = para.getparent()
+    if cell.tag.endswith("}tc"):
+        label_cell = cell.getprevious()
+        if label_cell is not None and label_cell.tag.endswith("}tc"):
+            label = " ".join(paragraph_text(p) for p in label_cell.xpath("./w:p")).strip()
+            return bool(EXTERNAL_VERSION_FIELD.fullmatch(label))
+    return False
+
+
+def check_rd029_release_version(path, doc):
+    """需求阶段不得登记产品软件的具体发布版号。"""
+    errors = []
+    body = doc.element.body
+    for index, para in enumerate(body.xpath(".//w:p"), 1):
+        value = paragraph_text(para)
+        explicit = EXPLICIT_SOFTWARE_VERSION.search(EXTERNAL_VERSION_TEXT.sub("", value))
+        standalone = VERSION_ONLY.fullmatch(value) and not is_external_version_field_value(para)
+        if explicit or standalone:
+            errors.append(f"{path.name} RD-029 不得写具体软件发布版号（段落 {index}）：{value[:160]}")
+        elif SOFTWARE_VERSION_FIELD.fullmatch(value):
+            follow = para.getnext()
+            if follow is not None and follow.tag.endswith("}p"):
+                supplied = paragraph_text(follow)
+                if FIELD_VALUE.fullmatch(supplied):
+                    errors.append(f"{path.name} RD-029 发布版号字段必须留空（段落 {index}）：{supplied}")
+
+    for index, row in enumerate(body.xpath(".//w:tr"), 1):
+        values = [
+            " ".join(paragraph_text(p) for p in cell.xpath("./w:p")).strip()
+            for cell in row.xpath("./w:tc")
+        ]
+        for label, supplied in zip(values, values[1:]):
+            if SOFTWARE_VERSION_FIELD.fullmatch(label) and FIELD_VALUE.fullmatch(supplied):
+                errors.append(f"{path.name} RD-029 发布版号字段必须留空（表格行 {index}）：{label} {supplied}")
+    return errors
 
 
 def doc_texts(doc):
@@ -97,6 +165,8 @@ def check_doc(path: Path):
     doc = Document(str(path))
     errors = check_qr_rd(path, doc)
     errors += check_reference_list(path, doc)
+    if path.name.startswith("RD-029"):
+        errors += check_rd029_release_version(path, doc)
     if path.name.startswith("RD-052"):
         errors += check_trace_matrix(path, doc)
     return errors
