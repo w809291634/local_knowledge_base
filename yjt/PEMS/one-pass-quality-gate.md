@@ -325,3 +325,7 @@
 ## 产品正文与作者工作记录分层（2026-11-24）
 
 按`generality-boundaries-and-precedence.md`第八节执行，使用`tools/check_authoring_meta.py`。正文不写现场没拿到源码、依据HEX推测等自述，架构按设计要求表达；依据、推导标记和实际核查范围放工作记录。不因润色代填测试通过、真实代码统计或批准。
+
+## 交付措辞与编写依据门禁（2026-12-05）
+
+交付文档（含 manifest、修改记录、生成记录）不得出现「待注册人确认」「请确认」「待定」「线下签署」等要求确认/签署的措辞，也不得写入编写依据（注意事项、铭牌、外包装标签、实测记录）。未定事项留内部台账。规则见`pems.config.json`的`delivery_wording_policy`，判据`tools/check_authoring_meta.py`，命中即失败。
