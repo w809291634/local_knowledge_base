@@ -59,7 +59,7 @@ def find_label(p: Path):
     """在项目目录/产物目录的上级找外包装标签或铭牌。"""
     p = p.resolve()
     for d in (p, p.parent):
-        for pat in ("*标签*.docx", "*铭牌*.docx"):
+        for pat in ("*标签*.docx", "*铭牌*.docx", "*标签*.pdf", "*铭牌*.pdf"):
             hit = sorted(d.glob(pat))
             if hit:
                 return hit[0]
@@ -67,16 +67,22 @@ def find_label(p: Path):
 
 
 def label_fields(path: Path):
-    """读出标签里的身份字段（注册人/受托生产企业/生产地址）。"""
-    from docx import Document
+    """读出标签里的身份字段（注册人/受托生产企业/生产地址）；支持 docx/pdf。"""
     texts = []
-    d = Document(str(path))
-    for para in d.paragraphs:
-        texts.append(para.text)
-    for t in d.tables:
-        for row in t.rows:
-            for c in row.cells:
-                texts.append(c.text)
+    if path.suffix.lower() == ".pdf":
+        import fitz
+        with fitz.open(str(path)) as pdf:
+            for page in pdf:
+                texts.append(page.get_text("text"))
+    else:
+        from docx import Document
+        d = Document(str(path))
+        for para in d.paragraphs:
+            texts.append(para.text)
+        for t in d.tables:
+            for row in t.rows:
+                for c in row.cells:
+                    texts.append(c.text)
     out = {}
     for raw in "\n".join(texts).splitlines():
         line = raw.strip()

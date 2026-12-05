@@ -166,7 +166,7 @@ def check(path: Path):
     for x in paras:
         t = x.text.strip()
         m = re.match(r"^(\d+)(\.\d+)*\s", t)
-        if not m or "\t" in t:
+        if not m or "\t" in t or "...." in t:
             continue
         lv = t.split()[0].count(".")
         by_lv.setdefault(lv, set()).add(x.style.name or "")
