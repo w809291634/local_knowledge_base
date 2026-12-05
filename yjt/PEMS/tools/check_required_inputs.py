@@ -19,7 +19,7 @@ import re
 import sys
 from pathlib import Path
 
-MODEL_RE = re.compile(r"YJT-\d{5}")
+MODEL_RE = re.compile(r"\S+")
 MD5_RE = re.compile(r"^[0-9a-fA-F]{32}$")
 CODE_RE = re.compile(r"^\d{2}[A-Z][A-Z0-9]{4,18}$")
 PLACEHOLDER = ("", "待补", "待定", "待核", "TBD", "todo", "无", "-")
@@ -131,9 +131,9 @@ def check(p: Path):
         if code == model or re.fullmatch(r"V\d+(?:\.\d+)*", code, flags=re.IGNORECASE) or code.isdigit():
             errs.append("项目编号「%s」不得用型号/软件版本/纯数字代替" % code)
     if not model or model.lower() in [x.lower() for x in PLACEHOLDER]:
-        errs.append("型号未提供（必供材料：YJT-XXXXX）")
+        errs.append("型号未提供（必供材料：型号不能为空）")
     elif not MODEL_RE.fullmatch(model):
-        errs.append("型号「%s」不合规：必须为 YJT- 前缀 + 5 位数字（如 YJT-12204）" % model)
+        errs.append("型号「%s」不合规：型号不能为空（注册人 2026-12-05：格式不限，非空即可）" % model)
     if not md5 or md5.lower() in [x.lower() for x in PLACEHOLDER]:
         errs.append("软件 MD5 未提供（必供材料）")
     elif not MD5_RE.match(md5):
